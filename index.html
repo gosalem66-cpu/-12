@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <title>المحفظة الإلكترونية</title>
+  <style>
+    body {
+    body {
+  background-image: url("https://i.pinimg.com/736x/2a/0f/a5/2a0fa50bd78391ec29f1be5284ab5082.jpg");
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+      font-family: Tahoma, sans-serif;
+      background: linear-gradient(120deg, #6dd5fa, #2980b9);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      margin: 0;
+    }
+    .container {
+      background: #fff;
+      padding: 20px;
+      border-radius: 12px;
+      width: 350px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+    }
+    h2, h3 {
+      text-align: center;
+      margin-bottom: 15px;
+      color: #2980b9;
+    }
+    input, button, select {
+      width: 100%;
+      padding: 10px;
+      margin: 8px 0;
+      border-radius: 8px;
+      border: 1px solid #ccc;
+    }
+    button {
+      background: #2980b9;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #1c5980;
+    }
+    .hidden { display: none; }
+    .balance {
+      font-size: 20px;
+      color: green;
+      margin: 15px 0;
+      text-align: center;
+    }
+    .transactions {
+      max-height: 150px;
+      overflow-y: auto;
+      font-size: 14px;
+      border: 1px solid #ddd;
+      padding: 10px;
+      border-radius: 8px;
+      background: #f9f9f9;
+    }
+    nav {
+      display: flex;
+      justify-content: space-around;
+      margin-bottom: 15px;
+    }
+    nav button {
+      flex: 1;
+      margin: 0 5px;
+      background: #3498db;
+    }
+  </style>
+</head>
+<body>
+
+<div class="container" id="loginPage">
+  <h2>تسجيل الدخول</h2>
+  <input type="text" id="username" placeholder="اسم المستخدم">
+  <input type="password" id="password" placeholder="كلمة المرور">
+  <button onclick="login()">دخول</button>
+  <button onclick="register()">إنشاء حساب</button>
+</div>
+
+<div class="container hidden" id="walletPage">
+  <h2>المحفظة الإلكترونية</h2>
+  <div class="balance">الرصيد: <span id="balance">0</span> ج.م</div>
+
+  <nav>
+    <button onclick="showSection('transfer')">تحويل/دفع</button>
+    <button onclick="showSection('support')">الدعم/الإعدادات</button>
+    <button style="background:red;" onclick="logout()">خروج</button>
+  </nav>
+
+  <div id="transferSection">
+    <h3>تحويل الأموال</h3>
+    <input type="number" id="amount" placeholder="المبلغ (ج.م)">
+    <input type="text" id="toUser" placeholder="إرسال إلى (اسم المستخدم)">
+    <button onclick="prepareTransaction('send')">تحويل</button>
+
+    <h3>شحن الرصيد</h3>
+    <input type="number" id="topupAmount" placeholder="المبلغ للشحن (ج.م)">
+    <select id="paymentGateway">
+      <option value="paypal">PayPal</option>
+      <option value="stripe">Stripe</option>
+      <option value="instapay">Instapay</option>
+      <option value="vodafone">Vodafone Cash</option>
+    </select>
+    <button onclick="prepareTransaction('topup')">شحن</button>
+
+    <h3>دفع فواتير</h3>
+    <select id="billType">
+      <option value="كهرباء">كهرباء</option>
+      <option value="إنترنت">إنترنت</option>
+      <option value="مياه">مياه</option>
+    </select>
+    <input type="number" id="billAmount" placeholder="قيمة الفاتورة (ج.م)">
+    <button onclick="prepareTransaction('bill')">دفع فاتورة</button>
+
+    <h3>سجل المعاملات</h3>
+    <div class="transactions" id="transactions"></div>
+  </div>
+
+  <div id="supportSection" class="hidden">
+    <h3>الدعم الفني</h3>
+    <p>للاستفسارات والشكاوي راسلنا على:</p>
+    <p>📧 support@ewallet.com</p>
+    <p>📞 0100-123-4567</p>
+
+    <h3>الإعدادات</h3>
+    <button onclick="changePassword()">تغيير كلمة المرور</button>
+    <button onclick="deleteAccount()" style="background:red;">حذف الحساب</button>
+  </div>
+</div>
+
+<div class="container hidden" id="otpPage">
+  <h2>تأكيد العملية</h2>
+  <p id="otpMessage"></p>
+  <input type="text" id="otpInput" placeholder="أدخل رمز OTP">
+  <button onclick="verifyOTP()">تأكيد</button>
+  <button style="background:red;" onclick="cancelOTP()">إلغاء</button>
+</div>
+
+<script>
+  let currentUser = null;
+  let pendingAction = null;
+  let pendingData = {};
+  let generatedOTP = null;
+
+  function register(){
+    const user = document.getElementById('username').value;
+    const pass = document.getElementById('password').value;
+    if(!user || !pass){ alert('ادخل البيانات'); return; }
+    if(localStorage.getItem(user)){
+      alert('المستخدم موجود بالفعل');
+      return;
+    }
+    localStorage.setItem(user, JSON.stringify({password: pass, balance: 1000, transactions: []}));
+    alert('تم إنشاء الحساب! الرصيد الابتدائي 1000 ج.م');
+  }
+
+  function login(){
+    const user = document.getElementById('username').value;
+    const pass = document.getElementById('password').value;
+    const data = localStorage.getItem(user);
+    if(!data){ alert('المستخدم غير موجود'); return; }
+    const obj = JSON.parse(data);
+    if(obj.password !== pass){ alert('كلمة المرور خطأ'); return; }
+    currentUser = user;
+    document.getElementById('loginPage').classList.add('hidden');
+    document.getElementById('walletPage').classList.remove('hidden');
+    loadWallet();
+  }
+
+  function loadWallet(){
+    const obj = JSON.parse(localStorage.getItem(currentUser));
+    document.getElementById('balance').innerText = obj.balance;
+    let txHtml = obj.transactions.map(t => `<div>${t}</div>`).join('');
+    document.getElementById('transactions').innerHTML = txHtml || 'لا يوجد معاملات بعد';
+  }
+
+  function showSection(section){
+    document.getElementById('transferSection').classList.add('hidden');
+    document.getElementById('supportSection').classList.add('hidden');
+    if(section === 'transfer'){
+      document.getElementById('transferSection').classList.remove('hidden');
+    } else if(section === 'support'){
+      document.getElementById('supportSection').classList.remove('hidden');
+    }
+  }
+
+  function prepareTransaction(action){
+    if(action === 'send'){
+      const amount = parseFloat(document.getElementById('amount').value);
+      const toUser = document.getElementById('toUser').value;
+      if(!amount || amount <= 0 || !toUser){ alert('ادخل بيانات صحيحة'); return; }
+      pendingAction = 'send';
+      pendingData = {amount, toUser};
+    } else if(action === 'topup'){
+      const amount = parseFloat(document.getElementById('topupAmount').value);
+      const gateway = document.getElementById('paymentGateway').value;
+      if(!amount || amount <= 0){ alert('ادخل مبلغ صحيح'); return; }
+      pendingAction = 'topup';
+      pendingData = {amount, gateway};
+    } else if(action === 'bill'){
+      const amount = parseFloat(document.getElementById('billAmount').value);
+      const billType = document.getElementById('billType').value;
+      if(!amount || amount <= 0){ alert('ادخل قيمة صحيحة'); return; }
+      pendingAction = 'bill';
+      pendingData = {amount, billType};
+    }
+    generateOTP();
+  }
+
+  function generateOTP(){
+    generatedOTP = Math.floor(1000 + Math.random() * 9000).toString();
+    document.getElementById('walletPage').classList.add('hidden');
+    document.getElementById('otpPage').classList.remove('hidden');
+    document.getElementById('otpMessage').innerText = `رمز OTP الخاص بك: ${generatedOTP}`;
+  }
+
+  function verifyOTP(){
+    const entered = document.getElementById('otpInput').value;
+    if(entered !== generatedOTP){
+      alert('رمز OTP غير صحيح');
+      return;
+    }
+    if(pendingAction === 'send'){
+      processSend(pendingData.amount, pendingData.toUser);
+    } else if(pendingAction === 'topup'){
+      processTopup(pendingData.amount, pendingData.gateway);
+    } else if(pendingAction === 'bill'){
+      processBill(pendingData.amount, pendingData.billType);
+    }
+    cancelOTP();
+    loadWallet();
+  }
+
+  function cancelOTP(){
+    document.getElementById('otpPage').classList.add('hidden');
+    document.getElementById('walletPage').classList.remove('hidden');
+    generatedOTP = null;
+    pendingAction = null;
+    pendingData = {};
+  }
+
+  function processSend(amount, toUser){
+    let sender = JSON.parse(localStorage.getItem(currentUser));
+    if(sender.balance < amount){ alert('رصيد غير كافي'); return; }
+
+    let receiver = JSON.parse(localStorage.getItem(toUser));
+    if(!receiver){ alert('المستلم غير موجود'); return; }
+
+    sender.balance -= amount;
+    receiver.balance += amount;
+    sender.transactions.push(`- ${amount} ج.م إلى ${toUser}`);
+    receiver.transactions.push(`+ ${amount} ج.م من ${currentUser}`);
+
+    localStorage.setItem(currentUser, JSON.stringify(sender));
+    localStorage.setItem(toUser, JSON.stringify(receiver));
+    alert('تم التحويل بنجاح');
+  }
+
+  function processTopup(amount, gateway){
+    let user = JSON.parse(localStorage.getItem(currentUser));
+    user.balance += amount;
+    user.transactions.push(`+ ${amount} ج.م (شحن عبر ${gateway})`);
+    localStorage.setItem(currentUser, JSON.stringify(user));
+    alert(`تم شحن الرصيد عبر ${gateway}`);
+  }
+
+  function processBill(amount, billType){
+    let user = JSON.parse(localStorage.getItem(currentUser));
+    if(user.balance < amount){ alert('رصيد غير كافي لدفع الفاتورة'); return; }
+    user.balance -= amount;
+    user.transactions.push(`- ${amount} ج.م دفع فاتورة ${billType}`);
+    localStorage.setItem(currentUser, JSON.stringify(user));
+    alert(`تم دفع فاتورة ${billType} بنجاح`);
+  }
+
+  function changePassword(){
+    const newPass = prompt('ادخل كلمة مرور جديدة:');
+    if(newPass){
+      let user = JSON.parse(localStorage.getItem(currentUser));
+      user.password = newPass;
+      localStorage.setItem(currentUser, JSON.stringify(user));
+      alert('تم تغيير كلمة المرور بنجاح');
+    }
+  }
+
+  function deleteAccount(){
+    if(confirm('هل أنت متأكد من حذف الحساب؟')){
+      localStorage.removeItem(currentUser);
+      logout();
+      alert('تم حذف الحساب بنجاح');
+    }
+  }
+
+  function logout(){
+    currentUser = null;
+    document.getElementById('walletPage').classList.add('hidden');
+    document.getElementById('loginPage').classList.remove('hidden');
+  }
+</script>
+
+
+</body>
+</html>
